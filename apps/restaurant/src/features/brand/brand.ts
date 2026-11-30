@@ -1,11 +1,11 @@
 /**
  * Swaadone brand for the restaurant app. Every screen reads the name and logo from here.
  *
- * The logo is the *same file* the customer app uses (apps/customer/assets/brand/), not a
- * copy, so replacing that one file updates both apps. The native icon and splash in
- * app.json point at the same file.
+ * The restaurant app has its own copy of the official logo (apps/restaurant/assets/brand/),
+ * separate from the customer app's asset. The native icon and splash in app.json use the
+ * same file.
  */
-import logo from '../../../../customer/assets/brand/swaadone-logo.png';
+import logo from '../../../assets/brand/swaadnow-logo.png';
 
 export const brand = {
   name: 'Swaadone',

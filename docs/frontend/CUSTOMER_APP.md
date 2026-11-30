@@ -32,7 +32,7 @@ Not implemented (by design, later phases): real auth, API calls, payments/wallet
 ```
 apps/customer/
 ├── app.json                    # Expo config: name "Swaadone", scheme "hungerly", plugins, white logo splash, icons, typed routes
-├── assets/brand/               # swaadone-logo.png (temporary logo — replace this one file) + padded Android adaptive icon
+├── assets/brand/               # swaadnow-logo.png (official Option B logo) + padded Android adaptive foreground
 ├── assets/                     # app icon, adaptive icon, splash wordmark (generated from the brand font)
 ├── src/
 │   ├── app/                    # ROUTES ONLY (Expo Router). Thin screens that compose features.
@@ -180,7 +180,7 @@ Running on a device: the prototype only uses modules that ship with Expo SDK 57 
 
 ## 9. Swaadone redesign (2026-10-09)
 
-**Brand.** The customer app is **Swaadone**. The name and logo come from `src/features/brand/brand.ts`; the temporary logo is `apps/customer/assets/brand/swaadone-logo.png`, which the native icon and splash (`app.json`) also use. To swap in the final logo, replace that file (square artwork) and regenerate `swaadone-adaptive-foreground.png` (the same logo at ~60% on a white 1024² canvas, so Android's icon mask does not crop it). Internal identifiers were intentionally not renamed: package names (`@hungerly/*`), the Expo `slug` (`hungerly-customer`, tied to EAS) and the deep-link `scheme` (`hungerly://`, OD-23).
+**Brand.** The customer app is **Swaadone**. The name and logo come from `src/features/brand/brand.ts`. The logo is the official Option B artwork (`logo/swaad now logo 111111.jpg.jpeg`), kept as `apps/customer/assets/brand/swaadnow-logo.png` (2401 px), which the native icon and splash (`app.json`) also use. The Android adaptive foreground, `swaadnow-adaptive-foreground.png`, is the logo with its basil background made transparent and scaled to 45% on a 1024² canvas, so Android's icon mask does not crop it. Internal identifiers were intentionally not renamed: package names (`@hungerly/*`), the Expo `slug` (`hungerly-customer`, tied to EAS) and the deep-link `scheme` (`hungerly://`, OD-23).
 
 **Design system.** Foodu-inspired green theme in `packages/ui/src/theme` (see DESIGN_SYSTEM.md). Shared by both apps, so the restaurant app also picks up the new palette; its own "hungerly" splash wordmark is unchanged.
 

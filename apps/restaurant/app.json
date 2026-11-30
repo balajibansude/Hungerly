@@ -5,15 +5,15 @@
     "version": "0.1.0",
     "scheme": "hungerly-partner",
     "orientation": "default",
-    "icon": "../customer/assets/brand/swaadone-logo.png",
+    "icon": "./assets/brand/swaadnow-logo.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
-        "foregroundImage": "../customer/assets/brand/swaadone-adaptive-foreground.png"
+        "backgroundColor": "#185544",
+        "foregroundImage": "./assets/brand/swaadnow-adaptive-foreground.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -24,8 +24,8 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
-          "image": "../customer/assets/brand/swaadone-logo.png",
+          "backgroundColor": "#FFF5E8",
+          "image": "./assets/brand/swaadnow-logo.png",
           "imageWidth": 200
         }
       ],
@@ -47,6 +47,9 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "uiTheme": "basil"
     }
   }
 }

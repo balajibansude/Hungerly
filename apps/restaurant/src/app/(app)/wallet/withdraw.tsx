@@ -13,13 +13,21 @@ import { formatMoney } from '@hungerly/utils';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { randomUUID } from 'expo-crypto';
 
 import { useActiveBranch } from '@/features/branch/useActiveBranch';
 import { api } from '@/lib/api';
 import { useApiQuery, useMutation } from '@/lib/hooks';
 import { QueryView } from '@/features/shell/ScreenState';
 import { checkWithdrawAmount } from '@/features/payouts/withdraw';
+
+// Idempotency keys only need to be unique per request, so a Math.random-based
+// v4 UUID is sufficient and avoids the native expo-crypto module.
+function newIdempotencyKey(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
 
 export default function WithdrawScreen() {
   const { branchId } = useActiveBranch();
@@ -31,7 +39,7 @@ export default function WithdrawScreen() {
 
   const { run: requestPayout, pending } = useMutation(async (amountMinor: number) => {
     if (!branchId) return;
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = newIdempotencyKey();
     await api.request('POST', paths.partner.payouts(branchId), {
       schema: RequestPayoutSchema,
       body: { amountMinor },

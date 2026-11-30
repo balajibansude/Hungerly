@@ -30,11 +30,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.primaryText,
         tabBarInactiveTintColor: colors.textTertiary,
-        tabBarLabelStyle: {
-          fontFamily: typography.caption.fontFamily,
-          fontSize: typography.caption.fontSize,
-          lineHeight: typography.caption.lineHeight,
-        },
+        tabBarLabelStyle: typography.caption,
         tabBarStyle: {
           height: TAB_BAR_HEIGHT + insets.bottom,
           paddingTop: spacing.xs,

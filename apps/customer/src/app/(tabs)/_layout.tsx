@@ -33,11 +33,7 @@ export default function TabsLayout() {
         // Labels use the darker brand green so 12 pt text stays readable; icons use the brand green.
         tabBarActiveTintColor: colors.primaryText,
         tabBarInactiveTintColor: colors.textTertiary,
-        tabBarLabelStyle: {
-          fontFamily: typography.caption.fontFamily,
-          fontSize: typography.caption.fontSize,
-          lineHeight: typography.caption.lineHeight,
-        },
+        tabBarLabelStyle: typography.caption,
         tabBarStyle: {
           height: TAB_BAR_HEIGHT + insets.bottom,
           paddingTop: spacing.xs,
