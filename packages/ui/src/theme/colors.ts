@@ -1,13 +1,22 @@
+import Constants from 'expo-constants';
+
 /**
  * Swaadone colour system.
  *
  * Raw palette values are private to this file. Components use the semantic `colors`
  * tokens only, so the palette can evolve (or gain a dark theme) without touching screens.
  *
- * Identity: a fresh brand green on clean white surfaces, near-black ink for text, and a
- * small set of bright accents (orange, pink-red, blue) reserved for promotional banners.
- * Food classification uses its own deeper green, red and yellow so it never reads as
- * brand decoration.
+ * Two brand themes share one token set; each app picks its theme in its Expo config:
+ *
+ * - `classic` (default): a fresh brand green on clean white surfaces, near-black ink for
+ *   text, and a small set of bright accents (orange, pink-red, blue) reserved for
+ *   promotional banners.
+ * - `basil`: Basil Green (#185544) for actions on Warm Cream (#FFF5E8) backgrounds, with
+ *   white cards, and Marigold (#E9AD36) as the accent. Opt in with
+ *   `"extra": { "uiTheme": "basil" }`.
+ *
+ * Food classification uses its own deeper green, red and yellow in both themes so it
+ * never reads as brand decoration.
  */
 const palette = {
   green500: '#1BAC4B',
@@ -45,9 +54,23 @@ const palette = {
   // Promotional accents: banners only.
   promoOrange: '#FF9800',
   promoPink: '#FF5A5F',
+  // Basil theme: Basil Green brand on Warm Cream.
+  basil700: '#185544',
+  basil800: '#113D31',
+  basil50: '#E5EFEA',
+  basil100: '#C5DBD1',
+  cream50: '#FFF5E8',
+  marigold: '#E9AD36',
+  cream100: '#F8EBD9',
+  cream200: '#F1E2CD',
+  cream300: '#EADBC6',
+  cream400: '#DCCAB2',
+  amber100: '#FCE6C6',
+  /** grey600 is 4.3:1 on cream; this is the nearest neutral that keeps ≥ 4.5:1. */
+  grey650: '#6E6E6E',
 } as const;
 
-export const colors = {
+const classicColors = {
   /** Brand green: buttons, active tab, selected chips, focus. */
   primary: palette.green500,
   primaryPressed: palette.green600,
@@ -117,4 +140,65 @@ export const colors = {
   promoBlue: palette.blue500,
 } as const;
 
-export type ColorToken = keyof typeof colors;
+export type ColorToken = keyof typeof classicColors;
+type ColorTokens = Record<ColorToken, string>;
+
+/**
+ * Basil theme: only the brand and surface tokens differ from classic. Text, error, info
+ * and food-type tokens are shared.
+ */
+const basilOverrides: Partial<ColorTokens> = {
+  /** Basil Green: buttons, active tab, selected chips, focus (white text on it: 8.7:1). */
+  primary: palette.basil700,
+  primaryPressed: palette.basil800,
+  primarySoft: palette.basil50,
+  primarySoftBorder: palette.basil100,
+  /** Basil Green is already ≥ 8:1 on white, cream and `primarySoft`. */
+  primaryText: palette.basil700,
+
+  /**
+   * Marigold: decorative fills and marks only. It is about 1.9:1 on cream, so never use it
+   * for text or for the only indicator of state.
+   */
+  accent: palette.marigold,
+  /** Deeper amber tint so highlight blocks still stand out on the cream background. */
+  accentSoft: palette.amber100,
+
+  /** Warm Cream page background; cards and sheets stay white so they lift off it. */
+  background: palette.cream50,
+  surfaceMuted: palette.cream100,
+  surfacePressed: palette.cream200,
+  imagePlaceholder: palette.cream200,
+
+  textTertiary: palette.grey650,
+  textLink: palette.basil700,
+
+  border: palette.cream300,
+  borderStrong: palette.cream400,
+  focus: palette.basil700,
+
+  success: palette.basil700,
+  successSoft: palette.basil50,
+  warningSoft: palette.amber100,
+
+  disabled: palette.cream200,
+
+  promoGreen: palette.basil700,
+};
+
+export type BrandTheme = 'classic' | 'basil';
+
+function readBrandTheme(): BrandTheme {
+  const extra: unknown = Constants.expoConfig?.extra;
+  const value =
+    typeof extra === 'object' && extra !== null && 'uiTheme' in extra
+      ? (extra as { uiTheme?: unknown }).uiTheme
+      : undefined;
+  return value === 'basil' ? 'basil' : 'classic';
+}
+
+/** Theme chosen by the running app's Expo config (`extra.uiTheme`). Fixed at startup. */
+export const brandTheme: BrandTheme = readBrandTheme();
+
+export const colors: Readonly<ColorTokens> =
+  brandTheme === 'basil' ? { ...classicColors, ...basilOverrides } : classicColors;

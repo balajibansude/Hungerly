@@ -15,6 +15,7 @@
   },
   "peerDependencies": {
     "@expo/vector-icons": "*",
+    "expo-constants": "*",
     "expo-image": "*",
     "expo-status-bar": "*",
     "react": "*",
@@ -27,6 +28,7 @@
     "@hungerly/config": "workspace:*",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
+    "expo-constants": "~58.0.15",
     "expo-image": "~58.0.18",
     "expo-status-bar": "~58.0.4",
     "react": "19.3.0",

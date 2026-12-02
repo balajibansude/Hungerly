@@ -37,23 +37,23 @@ Brand: fresh **green** primary on **white**, near-black ink for text, and bright
 
 ## 3. Typography
 
-Typeface: **Plus Jakarta Sans** (open source) — friendly geometric forms, good digits for prices. Five weights are bundled (400–800). The Foodu kit uses Urbanist; Plus Jakarta Sans was kept because it is already bundled in both apps and is visually very close, so no new font dependency was added.
+Typeface: **Arial**, the brand font for both apps. It is a system font on iOS and resolves on Android, so nothing is bundled or loaded at startup (`fontFamily` in `theme/typography.ts`). Arial has only regular (400) and bold (700) weights, so the scale uses those two.
 
 | Variant | Size / line | Weight | Use |
 |---|---|---|---|
-| `brand` | 44 / 52 | 800 | Wordmark moments (splash, login) |
-| `display` | 32 / 38 | 800 | Onboarding headlines |
+| `brand` | 44 / 52 | 700 | Wordmark moments (splash, login) |
+| `display` | 32 / 38 | 700 | Onboarding headlines |
 | `h1` | 26 / 32 | 700 | Screen titles |
 | `h2` | 21 / 28 | 700 | Section titles, offer headlines |
-| `h3` | 17 / 24 | 600 | Card titles, dialog titles |
+| `h3` | 17 / 24 | 700 | Card titles, dialog titles |
 | `bodyLarge` | 16 / 24 | 400 | Inputs, long-form lead text |
 | `body` | 15 / 22 | 400 | Default text |
 | `bodySmall` | 13 / 18 | 400 | Descriptions, helper text |
-| `caption` | 12 / 16 | 500 | Captions, tab labels |
-| `label` | 13 / 18 | 600 | Chips, field labels, emphasised small text |
+| `caption` | 12 / 16 | 400 | Captions, tab labels |
+| `label` | 13 / 18 | 700 | Chips, field labels, emphasised small text |
 | `button` | 15 / 20 | 700 | Button labels |
 | `price` | 15 / 20 | 700, tabular digits | Prices |
-| `metadata` | 12 / 16 | 500 | ETA, distance, counts |
+| `metadata` | 12 / 16 | 400 | ETA, distance, counts |
 
 Text always renders through `<Text variant color>`; font scaling is allowed up to `maxFontSizeMultiplier = 2`.
 

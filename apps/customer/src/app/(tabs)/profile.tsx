@@ -103,7 +103,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <Screen background="surface">
+    <Screen>
       <View style={styles.header}>
         <IconButton
           icon="arrow-back"

@@ -21,6 +21,15 @@ import { useApiQuery, useMutation } from '@/lib/hooks';
 import { QueryView } from '@/features/shell/ScreenState';
 import { checkWithdrawAmount } from '@/features/payouts/withdraw';
 
+// Idempotency keys only need to be unique per request, so a Math.random-based
+// v4 UUID is sufficient and avoids the native expo-crypto module.
+function newIdempotencyKey(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 export default function WithdrawScreen() {
   const { branchId } = useActiveBranch();
   const [amountInput, setAmountInput] = useState('');

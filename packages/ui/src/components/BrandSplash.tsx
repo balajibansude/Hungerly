@@ -1,7 +1,15 @@
 import { Image, type ImageSource } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeIn,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { colors } from '../theme/colors';
 import { spacing } from '../theme/layout';
@@ -16,28 +24,73 @@ export interface BrandSplashProps {
   tagline?: string;
 }
 
+/** Longest wait for the logo to decode before the reveal plays anyway. */
+const LOAD_FALLBACK_MS = 1200;
+const REVEAL_MS = 650;
+
 /**
- * Short, quiet startup screen on white: continues the native splash (same background and
- * logo) while the session is restored, then the app routes straight on.
+ * Startup screen on Warm Cream, the same colour as the native splash, so the hand-off is
+ * seamless. The logo reveals (fade + gentle scale-up) only once its artwork has decoded,
+ * so the animation never plays over a blank frame. Only opacity and transform are
+ * animated, on the UI thread via Reanimated. Reduced-motion users get the final frame.
  */
 export function BrandSplash({ name, logo, tagline }: BrandSplashProps) {
+  const reduceMotion = useReducedMotion();
+  const [ready, setReady] = useState(logo === undefined);
+  const reveal = useSharedValue(0);
+
+  useEffect(() => {
+    if (ready) return undefined;
+    const timer = setTimeout(() => setReady(true), LOAD_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    reveal.value = withTiming(1, {
+      duration: reduceMotion ? 0 : REVEAL_MS,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [ready, reduceMotion, reveal]);
+
+  const logoStyle = useAnimatedStyle(() => ({
+    opacity: reveal.value,
+    transform: [{ scale: 0.92 + 0.08 * reveal.value }],
+  }));
+
+  const textStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(0, (reveal.value - 0.5) / 0.5),
+  }));
+
   return (
     <View style={styles.container} accessible accessibilityLabel={`${name} is loading`}>
       <StatusBar style="dark" />
-      <Animated.View entering={FadeIn.duration(250)} style={styles.brand}>
+      <View style={styles.brand}>
         {logo !== undefined ? (
-          <Image source={logo} style={styles.logo} contentFit="contain" />
+          <Animated.View style={logoStyle}>
+            <Image
+              source={logo}
+              style={styles.logo}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              onLoad={() => setReady(true)}
+            />
+          </Animated.View>
         ) : (
-          <Text variant="brand" color="primary">
-            {name}
-          </Text>
+          <Animated.View style={logoStyle}>
+            <Text variant="brand" color="primary">
+              {name}
+            </Text>
+          </Animated.View>
         )}
         {tagline && (
-          <Text variant="body" color="textSecondary">
-            {tagline}
-          </Text>
+          <Animated.View style={textStyle}>
+            <Text variant="body" color="textSecondary">
+              {tagline}
+            </Text>
+          </Animated.View>
         )}
-      </Animated.View>
+      </View>
       <Animated.View entering={FadeIn.delay(600)} style={styles.loader}>
         <ActivityIndicator color={colors.primary} />
       </Animated.View>

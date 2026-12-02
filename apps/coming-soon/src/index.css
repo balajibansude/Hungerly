@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Urbanist Variable", "Urbanist", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-green: #185544;
+  --color-brand-green-deep: #113d31;
+  --color-cream: #FFF5E8;
+  --color-gold: #E9AD36;
+}
+
+:root {
+  color-scheme: dark;
+  background-color: #185544;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: #185544;
+  color: #FFF5E8;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Ribbon must never trigger native scrolling/zoom while being dragged. */
+.touch-none-ribbon {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

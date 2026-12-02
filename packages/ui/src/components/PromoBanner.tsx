@@ -4,7 +4,7 @@ import type { ImageRef } from '@hungerly/types';
 
 import { colors } from '../theme/colors';
 import { radius, spacing } from '../theme/layout';
-import { fontFamily } from '../theme/typography';
+import { fontFamily, fontWeight } from '../theme/typography';
 import { Icon } from './Icon';
 import { RemoteImage } from './Media';
 import { PressableScale } from './PressableScale';
@@ -131,9 +131,15 @@ const styles = StyleSheet.create({
   ringSmall: { width: 90, height: 90, left: -30, bottom: -40, borderWidth: 16 },
   copy: { flex: 1, gap: spacing.xs },
   headlineRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs },
-  headline: { fontFamily: fontFamily.extrabold, fontSize: 40, lineHeight: 46, letterSpacing: -1 },
+  headline: {
+    fontFamily,
+    fontWeight: fontWeight.bold,
+    fontSize: 40,
+    lineHeight: 46,
+    letterSpacing: -1,
+  },
   kicker: { marginBottom: spacing.sm, letterSpacing: 1 },
-  strong: { fontFamily: fontFamily.semibold },
+  strong: { fontFamily, fontWeight: fontWeight.bold },
   footnote: {
     alignSelf: 'flex-start',
     marginTop: spacing.xs,
