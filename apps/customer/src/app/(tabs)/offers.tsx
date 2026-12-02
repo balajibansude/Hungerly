@@ -25,6 +25,7 @@ import { filterByPreference, useFoodPreferenceStore } from '@/features/food/pref
 import { useDishCartControls, useSyncCartAvailability } from '@/features/food/useDishCartControls';
 import { OfferBanner } from '@/features/offers/components/OfferBanner';
 import { offerStatus, offerTerms, sortOffers } from '@/features/offers/offerDetails';
+import { IS_MOCK_MODE } from '@/lib/api';
 import { useServices, type OfferListing } from '@/services';
 
 /**
@@ -108,6 +109,7 @@ export default function OffersScreen() {
         ) : (
           <View style={styles.list}>
             {/* Honest about the prototype: codes are shown, but checkout cannot apply them yet. */}
+            {IS_MOCK_MODE && (
             <View style={styles.notice}>
               <Icon name="flask-outline" size="sm" color="warning" />
               <Text variant="bodySmall" color="warning" style={styles.flex}>
@@ -115,6 +117,7 @@ export default function OffersScreen() {
                 are connected.
               </Text>
             </View>
+            )}
             {listings.map((listing, index) => (
               <OfferBanner
                 key={listing.offer.id}

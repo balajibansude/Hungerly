@@ -14,6 +14,7 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { SessionGate } from '@/features/auth/SessionGate';
 import { useSessionStore } from '@/features/auth/session';
 import { FavoritesSync } from '@/features/favorites/FavoritesSync';
 import { ServicesProvider } from '@/services';
@@ -45,6 +46,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ServicesProvider>
           <StatusBar style="dark" />
+          <SessionGate>
           <FavoritesSync />
           <Stack
             screenOptions={{
@@ -85,6 +87,7 @@ export default function RootLayout() {
               <Stack.Screen name="order/[id]/tracking" />
             </Stack.Protected>
           </Stack>
+          </SessionGate>
         </ServicesProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

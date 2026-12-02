@@ -16,9 +16,11 @@ export function offerStatus(offer: Pick<Offer, 'startsAt' | 'endsAt'>, now: Date
 
 /** "50% off, up to ₹120" or "Flat ₹75 off". */
 export function discountSummary(rule: DiscountRule): string {
+  if (rule.kind === 'free_delivery') return 'Free delivery';
   if (rule.kind === 'flat') return `Flat ${formatMoney(rule.amount)} off`;
   const percent = rule.percentBps / 100;
-  return `${Number.isInteger(percent) ? percent : percent.toFixed(1)}% off, up to ${formatMoney(rule.maxDiscount)}`;
+  const pct = `${Number.isInteger(percent) ? percent : percent.toFixed(1)}% off`;
+  return rule.maxDiscount ? `${pct}, up to ${formatMoney(rule.maxDiscount)}` : pct;
 }
 
 function formatDate(iso: string): string {
@@ -84,14 +86,16 @@ export function offerBannerContent({ offer, restaurant }: OfferListing): OfferBa
   const headline =
     offer.rule.kind === 'percent'
       ? percentText(offer.rule.percentBps)
-      : formatMoney(offer.rule.amount);
+      : offer.rule.kind === 'free_delivery'
+        ? formatMoney({ amountMinor: 0, currency: 'INR' })
+        : formatMoney(offer.rule.amount);
   const title = restaurant ? `At ${restaurant.name}` : 'On all restaurants';
   const validity = offer.endsAt ? ` · Valid until ${formatDate(offer.endsAt)}` : '';
   const subtitle = `${offer.description}${validity}`;
   const footnote = offer.code ? `Code ${offer.code}` : undefined;
   return {
     headline,
-    kicker: 'OFF',
+    kicker: offer.rule.kind === 'free_delivery' ? 'DELIVERY FEE' : 'OFF',
     title,
     subtitle,
     footnote,

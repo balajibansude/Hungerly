@@ -8,6 +8,7 @@ import type {
   Menu,
   Money,
   Offer,
+  OrderStatus,
   OrderSummary,
   Page,
   PaymentMethod,
@@ -44,8 +45,8 @@ export interface AuthService {
   updateProfile(input: { fullName: string; email?: string }): Promise<User>;
   signOut(): Promise<void>;
   /**
-   * Requests account deletion (`DELETE /me`): sessions are revoked at once and personal
-   * data is erased by a backend job (SECURITY.md → Privacy). Resolves only when the
+   * Deletes the account (`DELETE /me`): every session is revoked at once and personal data
+   * is erased immediately; orders and payments are kept anonymised. Resolves only when the
    * server accepted the request.
    */
   requestAccountDeletion(): Promise<void>;
@@ -125,10 +126,7 @@ export interface CatalogService {
   /** Every cuisine customers can filter by (`GET /catalog/cuisines`). */
   listCuisines(): Promise<Category[]>;
   search(query: string): Promise<SearchResults>;
-  /**
-   * Dishes with a dish-level deal (`originalPrice` above `price`). Proposed endpoint
-   * (`GET /catalog/deals`); not in the API blueprint yet.
-   */
+  /** Dishes with a dish-level deal (`originalPrice` above `price`), `GET /catalog/deals`. */
   listDeals(): Promise<FoodWithRestaurant[]>;
   /** Platform pricing config: current night-charge status and amount for the cart estimate. */
   getPricingConfig(): Promise<PricingConfig>;
@@ -155,6 +153,23 @@ export interface LocationService {
   setDeliveryAddress(id: Id): Promise<Address>;
 }
 
+/** One line of a server bill, e.g. "Packaging" ₹10. Discounts are `negative`. */
+export interface OrderQuoteLine {
+  label: string;
+  amount: Money;
+  negative?: boolean;
+}
+
+export interface OrderQuote {
+  lines: OrderQuoteLine[];
+  total: Money;
+  /** False when the server would refuse the order now (closed, out of stock…); see `message`. */
+  canCheckout: boolean;
+  message: string | null;
+}
+
+export type QuoteInput = Pick<PlaceOrderInput, 'restaurantId' | 'items' | 'deliveryAddressId'>;
+
 export interface PlaceOrderInput {
   restaurantId: Id;
   items: CartItem[];
@@ -177,16 +192,97 @@ export interface OrderInstructions {
   delivery: InstructionSet;
 }
 
+/** Where the rider is in the delivery (`delivery_assignments.status` while active). */
+export type RiderStage =
+  | 'accepted'
+  | 'arrived_at_restaurant'
+  | 'picked_up'
+  | 'on_the_way'
+  | 'arrived_at_customer'
+  | 'returning';
+
+export interface OrderRider {
+  firstName: string;
+  vehicleType: string | null;
+  /** e.g. "+91••••••3210"; the full number is never shared with the customer. */
+  maskedPhone: string | null;
+  stage: RiderStage;
+}
+
+export interface OrderTimelineEntry {
+  status: OrderStatus;
+  at: string;
+}
+
+/** The customer's rating and comment for the restaurant, given after delivery. */
+export interface OrderReview {
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+  /** The restaurant's public reply, if any. */
+  reply: string | null;
+}
+
+/** One order as the tracking screen shows it (`GET /customer/orders/:id`). */
+export interface OrderDetails extends OrderSummary {
+  paymentMethod: PaymentMethod;
+  /** The server's bill: what the customer pays (or paid). */
+  bill: {
+    subtotal: Money;
+    packagingFee: Money;
+    /** Includes the late-night and rain fees below. */
+    deliveryFee: Money;
+    nightFee: Money;
+    rainFee: Money;
+    platformFee: Money;
+    tax: Money;
+    discount: Money;
+    tip: Money;
+    penaltyFee: Money;
+    total: Money;
+  };
+  /** 4-digit code the customer gives the rider at the door; shown only while it is useful. */
+  deliveryCode: string | null;
+  rider: OrderRider | null;
+  timeline: OrderTimelineEntry[];
+  estimatedDeliveryAt: string | null;
+  cancellable: boolean;
+  review: OrderReview | null;
+  /** True while the order is delivered, not yet reviewed, and inside the review window. */
+  canReview: boolean;
+}
+
+export interface ReviewInput {
+  /** 1–5 stars. */
+  rating: number;
+  comment?: string;
+}
+
 export interface OrderService {
   listOrders(): Promise<Page<OrderSummary>>;
+  /** One of the customer's orders with live tracking details. */
+  getOrder(orderId: Id): Promise<OrderDetails>;
   /**
-   * Places an order for the cart. Proposed endpoint (`POST /customer/orders`); mock only
-   * for now. Each call creates a new order, so callers must not retry it blindly.
+   * Rates the restaurant for a delivered order: once per order, only by its customer, only
+   * after delivery (`POST /customer/orders/:id/review`).
+   */
+  reviewOrder(orderId: Id, input: ReviewInput): Promise<OrderReview>;
+  /**
+   * Places an order for the cart (`POST /customer/orders`; the server recomputes the bill).
+   * When the server's total differs from `total`, nothing is ordered: the call fails with a
+   * message showing the server's bill, and calling again with the same cart confirms it.
+   * Each successful call creates a new order, so callers must not retry it blindly.
    */
   placeOrder(input: PlaceOrderInput): Promise<OrderSummary>;
   /**
+   * The exact bill the server would charge for this cart and address (items, packaging,
+   * delivery, platform fee, taxes, discounts). Placing the order with `quote.total` then goes
+   * through without a "price changed" check. Never creates an order.
+   */
+  quote(input: QuoteInput): Promise<OrderQuote>;
+  /**
    * Attaches (or replaces) the instructions of an already placed order. Never creates an
-   * order or touches payment. Proposed endpoint (`PUT /customer/orders/:id/instructions`).
+   * order or touches payment (`PUT /customer/orders/:id/instructions`).
    */
   saveInstructions(orderId: Id, instructions: OrderInstructions): Promise<void>;
 }
@@ -199,8 +295,8 @@ export interface OfferListing {
 
 export interface OfferService {
   /**
-   * Offers the customer can currently see. Signed in, this maps to
-   * `GET /customer/coupons`; the API blueprint has no public listing for guests yet.
+   * Offers the customer can currently see where they are: the delivery offers of the zone
+   * serving them (free delivery) and the coupons of the restaurants around them.
    */
   listAvailable(): Promise<OfferListing[]>;
 }

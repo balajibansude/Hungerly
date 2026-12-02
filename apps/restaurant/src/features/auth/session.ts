@@ -5,7 +5,7 @@ import {
   type PartnerSession,
   type SignInResponse,
 } from '@hungerly/api-client';
-import * as SecureStore from 'expo-secure-store';
+import { readSecret, writeSecret } from '@/lib/secureStorage';
 import { create } from 'zustand';
 
 import { api, clearTokens, restoreTokens, setSessionExpiredHandler, storeTokens } from '@/lib/api';
@@ -50,7 +50,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         return;
       }
       const session = await api.request('GET', paths.partner.me, { schema: PartnerSessionSchema });
-      const saved = await SecureStore.getItemAsync(ACTIVE_BRANCH_KEY).catch(() => null);
+      const saved = await readSecret(ACTIVE_BRANCH_KEY);
       set({ isRestored: true, session, activeBranchId: pickBranch(session, saved) });
     } catch {
       // Offline or server error at startup: show login rather than a broken workspace.
@@ -60,7 +60,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
   async signIn(response) {
     await storeTokens(response.tokens);
-    const saved = await SecureStore.getItemAsync(ACTIVE_BRANCH_KEY).catch(() => null);
+    const saved = await readSecret(ACTIVE_BRANCH_KEY);
     set({ session: response.session, activeBranchId: pickBranch(response.session, saved), isRestored: true });
   },
 
@@ -72,7 +72,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
   selectBranch(branchId) {
     set({ activeBranchId: branchId });
-    SecureStore.setItemAsync(ACTIVE_BRANCH_KEY, branchId).catch(() => undefined);
+    writeSecret(ACTIVE_BRANCH_KEY, branchId).catch(() => undefined);
   },
 
   async signOut() {

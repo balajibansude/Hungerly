@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 
 import { needsProfileSetup, useSessionStore } from '@/features/auth/session';
+import { IS_MOCK_MODE } from '@/lib/api';
 import { PROTOTYPE_OTP, useServices, userMessage } from '@/services';
 
 const CODE_LENGTH = 6;
@@ -93,11 +94,14 @@ export default function VerifyScreen() {
             </Text>
           </View>
 
-          <Badge
-            tone="warning"
-            icon="flask-outline"
-            label={`Prototype: no SMS is sent. Use ${PROTOTYPE_OTP}`}
-          />
+          {/* Only the mock signs in with a fixed code; the API sends a real SMS. */}
+          {IS_MOCK_MODE && (
+            <Badge
+              tone="warning"
+              icon="flask-outline"
+              label={`Prototype: no SMS is sent. Use ${PROTOTYPE_OTP}`}
+            />
+          )}
 
           <OtpInput
             ref={inputRef}

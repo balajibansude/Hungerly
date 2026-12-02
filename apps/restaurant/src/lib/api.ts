@@ -5,7 +5,7 @@ import {
   type ApiClient,
   type TokenPair,
 } from '@hungerly/api-client';
-import * as SecureStore from 'expo-secure-store';
+import { deleteSecret, readSecret, writeSecret } from './secureStorage';
 
 import { mockFetch } from './mockFetch';
 
@@ -29,16 +29,16 @@ let onExpired: (() => void) | null = null;
 
 export async function storeTokens(tokens: TokenPair): Promise<void> {
   accessToken = tokens.accessToken;
-  await SecureStore.setItemAsync(REFRESH_KEY, tokens.refreshToken);
+  await writeSecret(REFRESH_KEY, tokens.refreshToken);
 }
 
 export async function clearTokens(): Promise<void> {
   accessToken = null;
-  await SecureStore.deleteItemAsync(REFRESH_KEY).catch(() => undefined);
+  await deleteSecret(REFRESH_KEY);
 }
 
 export async function hasStoredSession(): Promise<boolean> {
-  return (await SecureStore.getItemAsync(REFRESH_KEY)) !== null;
+  return (await readSecret(REFRESH_KEY)) !== null;
 }
 
 /** Registers what to do when the session cannot be renewed (the session store signs out). */
@@ -47,7 +47,7 @@ export function setSessionExpiredHandler(handler: () => void): void {
 }
 
 async function refreshTokens(): Promise<boolean> {
-  const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
+  const refreshToken = await readSecret(REFRESH_KEY);
   if (!refreshToken) return false;
   try {
     const tokens = await client.request('POST', paths.auth.refresh, {

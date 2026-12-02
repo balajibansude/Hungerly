@@ -59,8 +59,11 @@ export type PriceLevel = 1 | 2 | 3;
 
 /** Mirrors `coupons.discount_type`. The server applies discounts; clients only estimate. */
 export type DiscountRule =
-  | { kind: 'percent'; percentBps: number; maxDiscount: Money; minimumOrder: Money }
-  | { kind: 'flat'; amount: Money; minimumOrder: Money };
+  /** `maxDiscount` is omitted for a percentage with no cap (some restaurant coupons). */
+  | { kind: 'percent'; percentBps: number; maxDiscount?: Money; minimumOrder: Money }
+  | { kind: 'flat'; amount: Money; minimumOrder: Money }
+  /** The delivery fee is waived (e.g. a zone's free-delivery offer); the food price is unchanged. */
+  | { kind: 'free_delivery'; minimumOrder: Money };
 
 export interface Offer {
   id: Id;

@@ -95,7 +95,7 @@ export default function ProfileScreen() {
       setDialog({
         title: 'Deletion requested',
         message:
-          'You have been logged out. Your personal data will be erased within 30 days; order records required by law are kept anonymised.',
+          'You have been logged out on every device. Your personal data has been erased; order records required by law are kept anonymised.',
       });
     } catch (e) {
       setDialog({ title: 'Your account was not deleted', message: userMessage(e) });

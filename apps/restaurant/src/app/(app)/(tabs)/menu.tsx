@@ -1,5 +1,6 @@
 import { MenuItemSchema, MenuSchema, paths, type MenuItem } from '@hungerly/api-client';
 import {
+  Button,
   Card,
   Divider,
   EmptyState,
@@ -11,7 +12,8 @@ import {
   Text,
 } from '@hungerly/ui';
 import { formatMoney } from '@hungerly/utils';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useActiveBranch } from '@/features/branch/useActiveBranch';
 import { api } from '@/lib/api';
@@ -31,17 +33,25 @@ function MenuItemRow({
 }) {
   return (
     <View style={styles.item}>
-      <FoodTypeMark type={item.foodType} />
-      <View style={styles.flex}>
-        <Text variant="body" numberOfLines={1}>
-          {item.name}
-        </Text>
-        <Text variant="caption" color="textSecondary">
-          {formatMoney(item.price)}
-          {!item.isAvailable && ' · Unavailable'}
-          {item.isArchived && ' · Archived'}
-        </Text>
-      </View>
+      <Pressable
+        style={styles.itemMain}
+        onPress={() => router.push({ pathname: '/menu/item/[id]', params: { id: item.id } })}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name}, open details`}
+      >
+        <FoodTypeMark type={item.foodType} />
+        <View style={styles.flex}>
+          <Text variant="body" numberOfLines={1}>
+            {item.name}
+          </Text>
+          <Text variant="caption" color="textSecondary">
+            {formatMoney(item.price)}
+            {!item.isAvailable && ' · Unavailable'}
+            {item.isArchived && ' · Archived'}
+            {!item.imageUrl && !item.isArchived && ' · No photo'}
+          </Text>
+        </View>
+      </Pressable>
       {!item.isArchived && (
         <Switch
           value={item.isAvailable}
@@ -83,9 +93,15 @@ export default function MenuScreen() {
               icon="restaurant-outline"
               title="No menu yet"
               message="Add your first category and items to get started."
+              actionLabel="Add a category"
+              onAction={() => router.push('/menu/categories')}
             />
           ) : (
             <ScrollView contentContainerStyle={styles.content}>
+              <View style={styles.actions}>
+                <Button label="Categories" icon="list-outline" variant="outline" onPress={() => router.push('/menu/categories')} style={styles.flex} />
+                <Button label="Add item" icon="add" onPress={() => router.push('/menu/item/new')} style={styles.flex} />
+              </View>
               {menu.categories.map((category) => (
                 <View key={category.id} style={styles.category}>
                   <View style={styles.categoryHeader}>
@@ -130,6 +146,8 @@ const styles = StyleSheet.create({
   category: { gap: spacing.sm },
   categoryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   item: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.lg },
+  itemMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  actions: { flexDirection: 'row', gap: spacing.sm },
   flex: { flex: 1 },
   emptyCategory: { paddingLeft: spacing.lg },
 });

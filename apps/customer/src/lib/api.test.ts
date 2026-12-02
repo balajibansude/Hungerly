@@ -1,6 +1,4 @@
-import { isApiError, OkSchema as Ok, paths } from '@hungerly/api-client';
-
-import { createCustomerApi, isMockMode } from './api';
+import { createCustomerApi, isApiError, isMockMode, problemToError } from './api';
 import { clearTokens, getAccessToken, getStoredRefreshToken, storeTokens } from './tokens';
 
 // In-memory stand-in for the device keychain (same approach as tokens.test.ts).
@@ -16,18 +14,19 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 const BASE = 'https://api.test/api/v1';
-const REFRESH_URL = `${BASE}${paths.customer.auth.refresh}`;
+const REFRESH_URL = `${BASE}/auth/refresh`;
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const problem = (status: number, code: string) =>
-  json(status, { type: 'about:blank', title: code, status, code, detail: code });
+/** Our API's RFC 9457 problem document. */
+const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
+  json(status, { type: `https://docs.hungerly.app/errors/${code}`, title: 'Error', status, code, request_id: 'r1', ...extra });
 
-/** A pair whose refresh token is a realistic length. */
-const pair = (n: number) => ({
-  accessToken: `access-${n}`,
-  refreshToken: `refresh-token-${n}-${'x'.repeat(24)}`,
-  accessExpiresInSeconds: 900,
+const tokenOut = (n: number) => ({
+  access_token: `access-${n}`,
+  access_token_expires_in: 900,
+  refresh_token: `refresh-token-${n}-${'x'.repeat(24)}`,
+  user: { id: 'u1', full_name: 'Asha', email: null, roles: ['customer'], is_new_user: false },
 });
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
@@ -43,126 +42,104 @@ function setup(handler: Handler) {
   return { ...customer, fetchImpl, expired, calls };
 }
 
-const bearer = (init: RequestInit) => (init.headers as Record<string, string>).Authorization;
+const headersOf = (init: RequestInit) => init.headers as Record<string, string>;
 
 beforeEach(async () => {
   await clearTokens();
   mockStore.clear();
 });
 
-describe('customer API client', () => {
-  it('sends the in-memory access token as a bearer token', async () => {
-    await storeTokens(pair(1));
-    const { api, fetchImpl } = setup(() => json(200, { ok: true }));
-    await api.request('GET', '/customer/anything', { schema: Ok });
-    expect(bearer(fetchImpl.mock.calls[0]![1]!)).toBe('Bearer access-1');
-  });
-
-  it('refreshes on 401, stores the rotated pair and retries with the new token', async () => {
-    await storeTokens(pair(1));
-    const { api, calls, expired } = setup((url, init) => {
-      if (url === REFRESH_URL) return json(200, pair(2));
-      return bearer(init) === 'Bearer access-2' ? json(200, { ok: true }) : problem(401, 'unauthenticated');
-    });
-
-    await expect(api.request('GET', '/customer/anything', { schema: Ok })).resolves.toEqual({ ok: true });
-
-    const [refreshCall] = calls(REFRESH_URL);
-    expect(refreshCall?.[1]?.method).toBe('POST');
-    expect(bearer(refreshCall![1]!)).toBeUndefined(); // refresh is anonymous
-    expect(JSON.parse(String(refreshCall![1]!.body))).toEqual({ refreshToken: pair(1).refreshToken });
-    expect(getAccessToken()).toBe('access-2');
-    expect(await getStoredRefreshToken()).toBe(pair(2).refreshToken);
-    expect(expired).not.toHaveBeenCalled();
-  });
-
-  it('clears tokens and reports an expired session when refresh is rejected', async () => {
-    await storeTokens(pair(1));
-    const { api, expired } = setup((url) =>
-      url === REFRESH_URL ? problem(401, 'auth.session_expired') : problem(401, 'unauthenticated'),
-    );
-
-    const error = await api.request('GET', '/customer/anything', { schema: Ok }).catch((e: unknown) => e);
-    expect(isApiError(error) && error.status).toBe(401);
-    expect(getAccessToken()).toBeNull();
-    expect(await getStoredRefreshToken()).toBeNull();
-    expect(expired).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ['a network error', () => Promise.reject(new TypeError('Network request failed'))],
-    ['a 5xx response', () => problem(503, 'unavailable')],
-  ])('keeps the session when refresh fails with %s', async (_label, refreshResponse) => {
-    await storeTokens(pair(1));
-    const { api, expired } = setup((url) =>
-      url === REFRESH_URL ? refreshResponse() : problem(401, 'unauthenticated'),
-    );
-
-    await expect(api.request('GET', '/customer/anything', { schema: Ok })).rejects.toBeDefined();
-    expect(await getStoredRefreshToken()).toBe(pair(1).refreshToken);
-    expect(getAccessToken()).toBe('access-1');
-    expect(expired).not.toHaveBeenCalled();
-  });
-
-  it('shares one refresh between concurrent 401s', async () => {
-    await storeTokens(pair(1));
-    let releaseRefresh!: () => void;
-    const refreshGate = new Promise<void>((resolve) => {
-      releaseRefresh = resolve;
-    });
-    const { api, calls } = setup(async (url, init) => {
-      if (url === REFRESH_URL) {
-        await refreshGate;
-        return json(200, pair(2));
-      }
-      return bearer(init) === 'Bearer access-2' ? json(200, { ok: true }) : problem(401, 'unauthenticated');
-    });
-
-    const requests = [1, 2, 3].map(() => api.request('GET', '/customer/anything', { schema: Ok }));
-    // Let every request hit its 401 before the single refresh completes.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    releaseRefresh();
-
-    await expect(Promise.all(requests)).resolves.toEqual([{ ok: true }, { ok: true }, { ok: true }]);
-    expect(calls(REFRESH_URL)).toHaveLength(1);
-  });
-
-  it('does not call the refresh endpoint without a stored refresh token', async () => {
-    const { api, calls, expired } = setup(() => problem(401, 'unauthenticated'));
-    await expect(api.request('GET', '/customer/anything', { schema: Ok })).rejects.toBeDefined();
-    expect(calls(REFRESH_URL)).toHaveLength(0);
-    expect(expired).toHaveBeenCalledTimes(1);
-  });
-
-  it('restores a session at startup through refreshTokens()', async () => {
-    await storeTokens(pair(1));
-    await clearTokensFromMemoryOnly();
-    const { refreshTokens } = setup((url) => (url === REFRESH_URL ? json(200, pair(2)) : json(404, {})));
-    await expect(refreshTokens()).resolves.toBe(true);
-    expect(getAccessToken()).toBe('access-2');
-  });
-});
-
 describe('isMockMode', () => {
-  it('uses mock services when no API URL is configured', () => {
+  it('is on without an API URL or when forced', () => {
     expect(isMockMode({})).toBe(true);
-    expect(isMockMode({ apiUrl: '' })).toBe(true);
-    expect(isMockMode({ apiUrl: '   ' })).toBe(true);
-  });
-
-  it('uses the real API when a URL is set and mock mode is not forced', () => {
-    expect(isMockMode({ apiUrl: BASE })).toBe(false);
-    expect(isMockMode({ apiUrl: BASE, useMock: 'false' })).toBe(false);
-  });
-
-  it('forces mock services with EXPO_PUBLIC_USE_MOCK=true', () => {
-    expect(isMockMode({ apiUrl: BASE, useMock: 'true' })).toBe(true);
+    expect(isMockMode({ apiUrl: '  ' })).toBe(true);
+    expect(isMockMode({ apiUrl: 'http://x/api/v1', useMock: 'true' })).toBe(true);
+    expect(isMockMode({ apiUrl: 'http://x/api/v1' })).toBe(false);
   });
 });
 
-/** Simulates an app restart: the access token is gone, the keychain still has the refresh token. */
-async function clearTokensFromMemoryOnly() {
-  const stored = await getStoredRefreshToken();
-  await clearTokens();
-  if (stored) mockStore.set('swaadone.customer.refreshToken', stored);
-}
+describe('customer API client', () => {
+  it('sends the bearer token, the client app header and JSON', async () => {
+    await storeTokens({ accessToken: 'access-1', refreshToken: 'r'.repeat(30) });
+    const { api, fetchImpl } = setup(() => json(200, { ok: true }));
+    await expect(api.request('POST', '/customer/cart/items', { body: { a: 1 }, query: { x: 1, y: undefined } })).resolves.toEqual({ ok: true });
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe(`${BASE}/customer/cart/items?x=1`);
+    expect(headersOf(init!)).toMatchObject({
+      Authorization: 'Bearer access-1',
+      'X-Client-App': 'customer',
+      'Content-Type': 'application/json',
+    });
+    expect(init!.body).toBe('{"a":1}');
+  });
+
+  it('never sends the token on anonymous calls and returns undefined for 204', async () => {
+    await storeTokens({ accessToken: 'access-1', refreshToken: 'r'.repeat(30) });
+    const { api, fetchImpl } = setup(() => new Response(null, { status: 204 }));
+    await expect(api.request('GET', '/catalog/cuisines', { anonymous: true })).resolves.toBeUndefined();
+    expect(headersOf(fetchImpl.mock.calls[0]![1]!).Authorization).toBeUndefined();
+  });
+
+  it('refreshes with the body flow once on 401, stores the rotated pair and retries', async () => {
+    await storeTokens({ accessToken: 'stale', refreshToken: 'refresh-0'.padEnd(30, 'x') });
+    const { api, calls } = setup((url, init) => {
+      if (url === REFRESH_URL) {
+        expect(JSON.parse(String(init.body))).toEqual({ refresh_token: 'refresh-0'.padEnd(30, 'x'), client_app: 'customer' });
+        return json(200, tokenOut(2));
+      }
+      return headersOf(init).Authorization === 'Bearer access-2' ? json(200, { id: 'me' }) : problem(401, 'auth.token_invalid');
+    });
+    // Two calls at once share one refresh (refresh tokens are single use).
+    const [a, b] = await Promise.all([api.request('GET', '/me'), api.request('GET', '/customer/orders')]);
+    expect(a).toEqual({ id: 'me' });
+    expect(b).toEqual({ id: 'me' });
+    expect(calls(REFRESH_URL)).toHaveLength(1);
+    expect(getAccessToken()).toBe('access-2');
+    expect(await getStoredRefreshToken()).toBe(tokenOut(2).refresh_token);
+  });
+
+  it('ends the session when the refresh token is rejected', async () => {
+    await storeTokens({ accessToken: 'stale', refreshToken: 'r'.repeat(30) });
+    const { api, expired } = setup((url) =>
+      url === REFRESH_URL ? problem(401, 'auth.session_revoked') : problem(401, 'auth.token_expired'),
+    );
+    await expect(api.request('GET', '/me')).rejects.toMatchObject({ status: 401 });
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(await getStoredRefreshToken()).toBeNull();
+  });
+
+  it('keeps the stored session when the refresh fails for a temporary reason', async () => {
+    await storeTokens({ accessToken: 'stale', refreshToken: 'r'.repeat(30) });
+    const { refreshTokens } = setup(() => problem(503, 'service.unavailable'));
+    await expect(refreshTokens()).rejects.toMatchObject({ code: 'service.unavailable' });
+    expect(await getStoredRefreshToken()).toBe('r'.repeat(30));
+  });
+
+  it('turns problem documents into ApiErrors with field errors and extras', async () => {
+    const { api } = setup(() =>
+      problem(409, 'order.price_changed', { detail: 'Prices changed. Review your bill.', bill: { total_minor: 100 } }),
+    );
+    const error = await api.request('POST', '/customer/orders').catch((e: unknown) => e);
+    expect(isApiError(error)).toBe(true);
+    expect(error).toMatchObject({ status: 409, code: 'order.price_changed', message: 'Prices changed. Review your bill.' });
+    expect((error as { extra: Record<string, unknown> }).extra).toEqual({ bill: { total_minor: 100 } });
+
+    const validation = await problemToError(
+      problem(422, 'validation.failed', {
+        errors: [{ field: 'phone_e164', code: 'value_error', message: 'Value error, only valid Indian mobile numbers are supported' }],
+      }),
+    );
+    expect(validation.fieldErrors).toEqual({ phone_e164: 'Value error, only valid Indian mobile numbers are supported' });
+  });
+
+  it('reports network failures with a stable code', async () => {
+    const customer = createCustomerApi({
+      baseUrl: BASE,
+      fetchImpl: (() => Promise.reject(new TypeError('Failed to fetch'))) as unknown as typeof fetch,
+    });
+    await expect(customer.api.request('GET', '/catalog/cuisines', { anonymous: true })).rejects.toMatchObject({
+      status: 0,
+      code: 'network',
+    });
+  });
+});

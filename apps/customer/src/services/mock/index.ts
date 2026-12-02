@@ -27,7 +27,9 @@ import type {
   FoodWithRestaurant,
   InstructionSet,
   OfferListing,
+  OrderDetails,
   OrderInstructions,
+  OrderReview,
   RestaurantQuery,
   Services,
 } from '../contracts';
@@ -173,6 +175,7 @@ export function createMockServices({ latencyMs = 450 }: MockOptions = {}): Servi
     set.note.length <= NOTE_MAX_LENGTH &&
     (set.voiceNote === null || set.voiceNote.durationSeconds > 0);
   const favoritesByUser = new Map<Id, Set<Id>>();
+  const reviewsByOrder = new Map<Id, OrderReview>();
 
   const favoritesOfCurrentUser = () => {
     if (!currentUser) throw new ServiceError('validation', 'Please log in to manage favourites.');
@@ -390,6 +393,72 @@ export function createMockServices({ latencyMs = 450 }: MockOptions = {}): Servi
 
     orders: {
       listOrders: () => wait(() => ({ items: [...placedOrders].reverse(), nextCursor: null })),
+      getOrder: (orderId) =>
+        wait((): OrderDetails => {
+          const order = placedOrders.find((o) => o.id === orderId);
+          if (!order) throw new ServiceError('not_found', 'This order could not be found.');
+          const zero = { amountMinor: 0, currency: 'INR' as const };
+          const review = reviewsByOrder.get(orderId) ?? null;
+          return {
+            ...order,
+            paymentMethod: 'cod',
+            bill: {
+              subtotal: order.total,
+              packagingFee: zero,
+              deliveryFee: zero,
+              nightFee: zero,
+              rainFee: zero,
+              platformFee: zero,
+              tax: zero,
+              discount: zero,
+              tip: zero,
+              penaltyFee: zero,
+              total: order.total,
+            },
+            // The prototype has no kitchen or rider: orders stay "placed".
+            deliveryCode: null,
+            rider: null,
+            timeline: [{ status: 'placed', at: order.placedAt }],
+            estimatedDeliveryAt: null,
+            cancellable: order.status === 'placed',
+            review,
+            canReview: order.status === 'delivered' && review === null,
+          };
+        }),
+      reviewOrder: (orderId, input) =>
+        wait((): OrderReview => {
+          const order = placedOrders.find((o) => o.id === orderId);
+          if (!order) throw new ServiceError('not_found', 'This order could not be found.');
+          if (order.status !== 'delivered') {
+            throw new ServiceError('validation', 'You can review an order once it has been delivered.');
+          }
+          if (reviewsByOrder.has(orderId)) {
+            throw new ServiceError('validation', 'You have already reviewed this order.');
+          }
+          if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+            throw new ServiceError('validation', 'Choose between 1 and 5 stars.');
+          }
+          const review: OrderReview = {
+            rating: input.rating,
+            comment: input.comment?.trim() || null,
+            createdAt: new Date().toISOString(),
+            reply: null,
+          };
+          reviewsByOrder.set(orderId, review);
+          return review;
+        }),
+      quote: (input) =>
+        wait(() => {
+        const subtotal = input.items.reduce((sum, i) => sum + lineTotal(i).amountMinor, 0);
+        const inr = (minor: number) => ({ amountMinor: minor, currency: 'INR' as const });
+        return {
+          lines: [{ label: 'Item total', amount: inr(subtotal) }],
+          total: inr(subtotal),
+          canCheckout: input.items.length > 0,
+          message: null,
+        };
+        }),
+
       placeOrder: (input) =>
         wait(() => {
           const restaurant = findRestaurant(input.restaurantId);

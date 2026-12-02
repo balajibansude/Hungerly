@@ -24,12 +24,14 @@ export function lineTotal(item: CartItem): Money {
 
 export function discountFor(rule: DiscountRule | undefined, subtotal: Money): Money {
   if (!rule || subtotal.amountMinor < rule.minimumOrder.amountMinor) return zeroMoney();
+  // Free delivery lowers the delivery fee, not the food price; the server applies it.
+  if (rule.kind === 'free_delivery') return zeroMoney();
   if (rule.kind === 'flat') {
     return money(Math.min(rule.amount.amountMinor, subtotal.amountMinor));
   }
-  // Percent discounts round down to whole paise and are capped.
+  // Percent discounts round down to whole paise and are capped (when the offer has a cap).
   const raw = Math.floor((subtotal.amountMinor * rule.percentBps) / 10_000);
-  return money(Math.min(raw, rule.maxDiscount.amountMinor));
+  return money(rule.maxDiscount ? Math.min(raw, rule.maxDiscount.amountMinor) : raw);
 }
 
 export interface BillInput {

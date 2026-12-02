@@ -23,6 +23,23 @@ export async function uploadBranchDocument(
     return;
   }
   const name = file.name ?? 'document.pdf';
+  // Web (the Expo web preview): the picker returns a blob:/data: URL that expo-file-system can't
+  // open; the browser can, and its Blob is a normal multipart file part.
+  if (process.env.EXPO_OS === 'web') {
+    let blob: Blob;
+    try {
+      blob = await (await fetch(file.uri)).blob();
+    } catch (cause) {
+      throw new ApiError(0, 'network', `Could not read the selected file. Please pick it again.${devDetail(cause)}`);
+    }
+    if (blob.size === 0) throw new ApiError(0, 'network', 'The selected file is empty. Please pick another file.');
+    const webForm = new FormData();
+    webForm.append('type', type);
+    for (const [key, value] of Object.entries(fields)) webForm.append(key, value);
+    webForm.append('file', new Blob([blob], { type: documentMimeType(name) }), name);
+    await api.request('POST', paths.partner.documents(branchId), { schema: DocumentSchema, form: webForm });
+    return;
+  }
   // Read the picked file first, so a bad URI or unreadable file is reported as such instead of
   // failing inside fetch (where it would look like a connection error).
   let bytes: Uint8Array;

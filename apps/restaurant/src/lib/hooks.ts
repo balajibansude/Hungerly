@@ -1,6 +1,7 @@
 import type { ApiClient } from '@hungerly/api-client';
 import { useQuery, type QueryResult } from '@hungerly/app-core';
-import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 
 import { api } from './api';
@@ -12,6 +13,9 @@ type Method = Parameters<ApiClient['request']>[0];
  * Loads a GET endpoint and validates it against its contract schema. `key` should
  * include every input (branch id, filters) so a change refetches. Pass `null` as the
  * path to skip loading (e.g. no branch selected yet).
+ *
+ * Coming back to a screen (a tab, or after a pushed screen closes) loads it again, so changes made
+ * elsewhere (a new menu item, an accepted order, an approved coupon) show without pull-to-refresh.
  */
 export function useApiQuery<S extends z.ZodType>(
   path: string | null,
@@ -19,11 +23,27 @@ export function useApiQuery<S extends z.ZodType>(
   query?: Record<string, string | number | boolean | undefined | null>,
 ): QueryResult<z.infer<S>> {
   const key = path ? `${path}?${JSON.stringify(query ?? {})}` : 'idle';
-  return useQuery(key, () =>
+  const result = useQuery(key, () =>
     path
       ? (api.request('GET', path, { schema, query }) as Promise<z.infer<S>>)
       : new Promise<z.infer<S>>(() => undefined),
   );
+  const { refetch } = result;
+  const hasPath = useRef(path !== null);
+  useEffect(() => {
+    hasPath.current = path !== null;
+  });
+  const seen = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!seen.current) {
+        seen.current = true; // the first focus is the first load
+        return;
+      }
+      if (hasPath.current) refetch();
+    }, [refetch]),
+  );
+  return result;
 }
 
 export interface MutationState<A extends unknown[], R> {

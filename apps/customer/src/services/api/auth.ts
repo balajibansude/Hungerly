@@ -1,68 +1,28 @@
-import { ServiceError, type ServiceErrorCode } from '@hungerly/app-core';
-import {
-  CustomerProfileSchema,
-  CustomerSignInResponseSchema,
-  isApiError,
-  OkSchema,
-  OtpChallengeSchema,
-  paths,
-  type ApiClient,
-  type ApiError,
-  type CustomerProfile,
-} from '@hungerly/api-client';
+import { ServiceError } from '@hungerly/app-core';
 import type { User } from '@hungerly/types';
 
-import { api as defaultApi, restoreTokens as defaultRestoreTokens } from '@/lib/api';
+import { isApiError, restoreTokens as defaultRestoreTokens } from '@/lib/api';
+import { getDeviceId as defaultGetDeviceId } from '@/lib/device';
 import { clearTokens, hasStoredSession, storeTokens } from '@/lib/tokens';
 
 import type { AuthService } from '../contracts';
+import type { ApiContext } from './context';
+import { toServiceError, translated } from './errors';
+import type { WireMe, WireTokenPair } from './wire';
 
 /**
- * Real customer authentication over the Swaadone API. Implements the same `AuthService`
- * contract as the mock, so screens and the session store do not change.
- *
- * Tokens never leave this layer: sign-in stores them, sign-out clears them, and refresh
- * is handled by the API client (`@/lib/api`).
+ * Customer sign-in over the SwadNow API: phone OTP (`/auth/otp/request` and
+ * `/auth/otp/verify` with `client_app: "customer"` and this install's device id), then
+ * rotating refresh tokens kept in secure storage (see `@/lib/api`).
  */
 
-const API_TO_SERVICE_CODE: Partial<Record<ApiError['code'], ServiceErrorCode>> = {
-  network: 'network',
-  validation: 'validation',
-  not_found: 'not_found',
-  rate_limited: 'auth.otp_rate_limited',
-  'auth.otp_invalid': 'auth.otp_invalid',
-  'auth.otp_expired': 'auth.otp_expired',
-  'auth.otp_attempts_exceeded': 'auth.otp_rate_limited',
-};
-
-/**
- * Turns an API failure into a `ServiceError` so `userMessage()` shows the server's message
- * (e.g. "That code is not right…"). Validation errors prefer the first field message.
- * Anything that is not an `ApiError` is passed through untouched.
- */
-export function toServiceError(error: unknown): unknown {
-  if (!isApiError(error)) return error;
-  const code = API_TO_SERVICE_CODE[error.code] ?? (error.status === 0 ? 'network' : 'unknown');
-  const fieldMessage =
-    error.code === 'validation' ? Object.values(error.fieldErrors).flat()[0] : undefined;
-  return new ServiceError(code, fieldMessage ?? error.message);
-}
-
-async function translated<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    throw toServiceError(error);
-  }
-}
-
-/** The app's `User` has a required phone; customers sign in by phone, so it is always set. */
-function toUser(profile: CustomerProfile, fallbackPhone = ''): User {
+function toUser(me: WireMe, phone: string | null, verifiedAt?: string): User {
   return {
-    id: profile.id,
-    phoneE164: profile.phoneE164 ?? fallbackPhone,
-    fullName: profile.fullName,
-    email: profile.email,
+    id: me.id,
+    phoneE164: me.phone_e164 ?? phone ?? '',
+    ...(verifiedAt ? { phoneVerifiedAt: verifiedAt } : {}),
+    fullName: me.full_name,
+    email: me.email,
   };
 }
 
@@ -71,36 +31,62 @@ const isSessionRejected = (error: unknown) =>
   isApiError(error) && (error.status === 401 || error.status === 403);
 
 export function createApiAuthService({
-  api = defaultApi,
+  ctx,
   restoreTokens = defaultRestoreTokens,
-}: { api?: ApiClient; restoreTokens?: () => Promise<boolean> } = {}): AuthService {
+  getDeviceId = defaultGetDeviceId,
+}: {
+  ctx: ApiContext;
+  restoreTokens?: () => Promise<boolean>;
+  getDeviceId?: () => Promise<string>;
+}): AuthService {
+  const { http } = ctx;
+  /** OTP request id → the phone it was sent to (verify needs both). */
+  const challenges = new Map<string, string>();
+
   return {
     async requestOtp(phoneE164) {
-      const challenge = await translated(() =>
-        api.request('POST', paths.auth.otpRequest, {
-          body: { channel: 'phone', phoneE164 },
-          schema: OtpChallengeSchema,
-          anonymous: true,
-        }),
+      const deviceId = await getDeviceId();
+      const res = await translated(() =>
+        http.request<{ otp_request_id: string; expires_in: number; resend_after: number }>(
+          'POST',
+          '/auth/otp/request',
+          { body: { phone_e164: phoneE164, client_app: 'customer', device_id: deviceId }, anonymous: true },
+        ),
       );
+      challenges.set(res.otp_request_id, phoneE164);
       return {
-        requestId: challenge.requestId,
-        expiresInSeconds: challenge.expiresInSeconds,
-        resendAfterSeconds: challenge.resendAfterSeconds,
+        requestId: res.otp_request_id,
+        expiresInSeconds: res.expires_in,
+        resendAfterSeconds: res.resend_after,
       };
     },
 
     async verifyOtp(requestId, code) {
+      const phone = challenges.get(requestId);
+      if (!phone) throw new ServiceError('auth.otp_expired', 'This code has expired. Request a new one.');
+      const deviceId = await getDeviceId();
       const res = await translated(() =>
-        api.request('POST', paths.customer.auth.otpVerify, {
-          body: { requestId, code },
-          schema: CustomerSignInResponseSchema,
+        http.request<WireTokenPair>('POST', '/auth/otp/verify', {
+          body: {
+            otp_request_id: requestId,
+            phone_e164: phone,
+            otp: code,
+            client_app: 'customer',
+            device_id: deviceId,
+          },
           anonymous: true,
         }),
       );
+      challenges.delete(requestId);
       // Stored before the session is returned, so the first authenticated call works.
-      await storeTokens(res.tokens);
-      return { user: toUser(res.customer.user), isNewUser: res.customer.isNewUser };
+      await storeTokens({ accessToken: res.access_token, refreshToken: res.refresh_token });
+      ctx.resetAccount();
+      const user = toUser(
+        { id: res.user.id, phone_e164: phone, full_name: res.user.full_name, email: res.user.email, roles: res.user.roles },
+        phone,
+        new Date().toISOString(),
+      );
+      return { user, isNewUser: res.user.is_new_user || !res.user.full_name };
     },
 
     async restoreSession() {
@@ -110,10 +96,9 @@ export function createApiAuthService({
       const renewed = await translated(() => restoreTokens());
       if (!renewed) return null;
       try {
-        const profile = await api.request('GET', paths.customer.me, {
-          schema: CustomerProfileSchema,
-        });
-        return { user: toUser(profile), isNewUser: !profile.fullName };
+        const me = await http.request<WireMe>('GET', '/me');
+        ctx.resetAccount();
+        return { user: toUser(me, null), isNewUser: !me.full_name };
       } catch (error) {
         if (isSessionRejected(error)) {
           await clearTokens();
@@ -123,34 +108,31 @@ export function createApiAuthService({
       }
     },
 
-    async updateProfile({ fullName }) {
-      // Only the name is sent: email is a sign-in identity and cannot be set without
-      // verification (`PATCH /customer/me` refuses it).
-      const profile = await translated(() =>
-        api.request('PATCH', paths.customer.me, {
-          body: { fullName },
-          schema: CustomerProfileSchema,
-        }),
-      );
-      return toUser(profile);
+    async updateProfile({ fullName, email }) {
+      const body: Record<string, string> = { full_name: fullName };
+      // Our API can set an email (unverified) but not clear one, so an empty field is ignored.
+      if (email?.trim()) body.email = email.trim();
+      const me = await translated(() => http.request<WireMe>('PATCH', '/me', { body }));
+      return toUser(me, null);
     },
 
     async signOut() {
       try {
-        await api.request('POST', paths.customer.auth.logout, { schema: OkSchema });
+        await http.request('POST', '/auth/logout');
       } catch {
         // Offline or already expired: the device still forgets the session below.
       } finally {
         await clearTokens();
+        ctx.resetAccount();
       }
     },
 
-    // No backend endpoint yet: refuse instead of pretending (same as the mock).
     async requestAccountDeletion() {
-      throw new ServiceError(
-        'unknown',
-        'Account deletion isn’t connected yet, so nothing was deleted. Please contact Swaadone support.',
-      );
+      // DELETE /me revokes every session at once and erases personal data immediately;
+      // orders and payments are kept anonymised. Resolves only once the server accepted it.
+      await translated(() => http.request('DELETE', '/me'));
+      await clearTokens();
+      ctx.resetAccount();
     },
   };
 }

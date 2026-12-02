@@ -65,6 +65,22 @@ export default function CartScreen() {
   );
   useSyncCartAvailability(fresh.status === 'success' && fresh.data ? [fresh.data] : undefined);
 
+  // Signed in with a complete address: ask the server for the exact bill (packaging, platform
+  // fee, taxes…), so the total shown is the total charged and checkout needs no price check.
+  // (Above the early return below: hooks must run on every render.)
+  const quoteAddress = isSignedIn && delivery.status === 'success' && delivery.choice.kind === 'ready' ? delivery.choice.address.id : null;
+  const quoteInput =
+    restaurant && quoteAddress && items.length > 0
+      ? { restaurantId: restaurant.id, items, deliveryAddressId: quoteAddress }
+      : null;
+  const quoteKey = quoteInput
+    ? `quote:${quoteInput.deliveryAddressId}:${items
+        .map((i) => `${i.foodId}x${i.quantity}:${i.selectedOptions.map((o) => o.optionId).join(',')}`)
+        .join('|')}`
+    : 'quote:none';
+  const quoteQuery = useQuery(quoteKey, () => (quoteInput ? orders.quote(quoteInput) : Promise.resolve(null)));
+  const quote = quoteInput && quoteQuery.status === 'success' ? quoteQuery.data : null;
+
   if (!restaurant || items.length === 0) {
     return (
       <Screen>
@@ -89,6 +105,9 @@ export default function CartScreen() {
       ? delivery.choice
       : { kind: delivery.status };
 
+
+  const payable = quote ? quote.total : bill.total;
+
   const changeAddress = () => router.push({ pathname: '/addresses', params: { select: '1' } });
   // From checkout, a newly added address becomes the delivery address.
   const addAddress = () => router.push({ pathname: '/address-form', params: { select: '1' } });
@@ -101,7 +120,7 @@ export default function CartScreen() {
   const summary = checkoutSummaryText({
     address: chosenAddress,
     paymentMethod,
-    total: bill.total,
+    total: payable,
   });
 
   const placeOrder = () => {
@@ -129,7 +148,7 @@ export default function CartScreen() {
           items,
           deliveryAddressId: deliveryState.address.id,
           paymentMethod,
-          total: bill.total,
+          total: payable,
         },
         recordOrder,
         clearCart: clear,
@@ -206,7 +225,7 @@ export default function CartScreen() {
           onRetry={delivery.refetch}
         />
 
-        <BillSummary bill={bill} offerLabel={restaurant.offer?.label} />
+        <BillSummary bill={bill} offerLabel={restaurant.offer?.label} quote={quote} />
 
         <PaymentMethodCard value={paymentMethod} onChange={setPaymentMethod} />
       </ScrollView>

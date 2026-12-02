@@ -1,6 +1,7 @@
 import { MenuItemSchema, paths, type MenuItem } from '@hungerly/api-client';
 import {
   Badge,
+  Button,
   Card,
   FoodTypeMark,
   Screen,
@@ -11,10 +12,12 @@ import {
   Text,
 } from '@hungerly/ui';
 import { formatMoney } from '@hungerly/utils';
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useActiveBranch } from '@/features/branch/useActiveBranch';
+import { uploadMenuPhoto } from '@/features/restaurant/uploadMenuPhoto';
 import { api } from '@/lib/api';
 import { useApiQuery, useMutation } from '@/lib/hooks';
 import { QueryView } from '@/features/shell/ScreenState';
@@ -39,6 +42,20 @@ export default function MenuItemDetailScreen() {
     },
   );
 
+  const photo = useMutation(async (item: MenuItem) => {
+    if (!branchId) return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+    const asset = result.canceled ? undefined : result.assets[0];
+    if (!asset) return;
+    await uploadMenuPhoto(branchId, item.id, asset);
+    query.refetch?.();
+  });
+
   return (
     <Screen edges={['top', 'bottom']}>
       <ScreenHeader onBack={() => router.back()} title="Item details" />
@@ -47,6 +64,21 @@ export default function MenuItemDetailScreen() {
           <ScrollView contentContainerStyle={styles.content}>
             {item.imageUrl && (
               <Image source={{ uri: item.imageUrl }} style={styles.image} resizeMode="cover" />
+            )}
+            {!item.isArchived && (
+              <View style={styles.section}>
+                <Button
+                  label={item.imageUrl ? 'Change photo' : 'Add photo'}
+                  icon="image-outline"
+                  variant="outline"
+                  onPress={() => photo.run(item)}
+                  loading={photo.pending}
+                  fullWidth
+                />
+                <Text variant="caption" color="textSecondary">
+                  {photo.error ?? 'JPEG, PNG or WebP, up to 4 MB. Customers see it on your menu.'}
+                </Text>
+              </View>
             )}
             <Card style={styles.header}>
               <View style={styles.row}>

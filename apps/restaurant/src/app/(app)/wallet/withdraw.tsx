@@ -13,10 +13,10 @@ import { formatMoney } from '@hungerly/utils';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { randomUUID } from 'expo-crypto';
 
 import { useActiveBranch } from '@/features/branch/useActiveBranch';
 import { api } from '@/lib/api';
+import { newIdempotencyKey } from '@/lib/ids';
 import { useApiQuery, useMutation } from '@/lib/hooks';
 import { QueryView } from '@/features/shell/ScreenState';
 import { checkWithdrawAmount } from '@/features/payouts/withdraw';
@@ -31,7 +31,7 @@ export default function WithdrawScreen() {
 
   const { run: requestPayout, pending } = useMutation(async (amountMinor: number) => {
     if (!branchId) return;
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = newIdempotencyKey();
     await api.request('POST', paths.partner.payouts(branchId), {
       schema: RequestPayoutSchema,
       body: { amountMinor },
