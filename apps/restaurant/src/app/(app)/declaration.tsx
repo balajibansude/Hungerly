@@ -91,6 +91,14 @@ export default function DeclarationScreen() {
                 </Card>
               ))}
 
+              <Button
+                label="Read full guidelines & terms"
+                icon="book-outline"
+                variant="outline"
+                onPress={() => router.push('/guidelines')}
+                fullWidth
+              />
+
               {!accepted && (
                 <Button
                   label="Accept declaration"

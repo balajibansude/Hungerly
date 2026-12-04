@@ -55,6 +55,7 @@ export default function MoreScreen() {
         { icon: 'document-text-outline', label: 'Licence & documents', hint: 'FSSAI licence and verification', href: '/documents' },
         { icon: 'card-outline', label: 'Bank account for payouts', hint: 'Masked details and verification', href: '/wallet/payout-account' },
         { icon: 'shield-checkmark-outline', label: 'Restaurant declaration', hint: 'What you agreed to and when', href: '/declaration' },
+        { icon: 'book-outline', label: 'Guidelines & terms', hint: 'Full SwaadNow restaurant policy', href: '/guidelines' },
       ],
     },
     {
