@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "Swaadone Partner",
+    "slug": "hungerly-restaurant",
+    "version": "0.1.0",
+    "scheme": "hungerly-partner",
+    "orientation": "default",
+    "icon": "./assets/brand/swaadnow-logo.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#185544",
+        "foregroundImage": "./assets/brand/swaadnow-adaptive-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-image",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFF5E8",
+          "image": "./assets/brand/swaadnow-logo.png",
+          "imageWidth": 200
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Swaadone Partner uses your location to pin your restaurant on the map so customers nearby can find you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Swaadone Partner needs your photos to add pictures of your dishes.",
+          "cameraPermission": false
+        }
+      ],
+      "expo-document-picker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "uiTheme": "basil"
+    }
+  }
+}
